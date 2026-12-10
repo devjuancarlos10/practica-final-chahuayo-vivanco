@@ -1,0 +1,49 @@
+{% load static %}<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Receta · {{ c.mascota.nombre }} · VetCard</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐾</text></svg>">
+  <link rel="stylesheet" href="{% static 'clinica/css/app.css' %}">
+</head>
+<body>
+{% include "clinica/_iconos.html" %}
+<div class="no-print" style="max-width:780px;margin:24px auto 0;display:flex;gap:8px;justify-content:flex-end">
+  <a class="btn sec" href="{% url 'ficha' c.mascota.id %}"><svg class="ico" viewBox="0 0 24 24"><use href="#i-left"/></svg>Volver a la ficha</a>
+  <button class="btn" onclick="print()"><svg class="ico" viewBox="0 0 24 24"><use href="#i-printer"/></svg>Imprimir / guardar PDF</button>
+</div>
+<article class="hoja">
+  <header class="hoja-cab">
+    <div>
+      <h1>Clínica Veterinaria</h1>
+      <div class="sutil">Huancayo, Junín · Sistema VetCard</div>
+    </div>
+    <div style="text-align:right">
+      <div class="rx">℞</div>
+      <div class="sutil">Receta N.° {{ c.id|stringformat:"05d" }}</div>
+      <div class="sutil">{{ c.fecha|date:"d/m/Y H:i" }}</div>
+    </div>
+  </header>
+  <div class="datos-grid" style="margin-top:0;padding-top:0;border:0">
+    <div class="dato"><small>Paciente</small><b>{{ c.mascota.nombre }}</b></div>
+    <div class="dato"><small>Especie / raza</small><b>{{ c.mascota.get_especie_display }} · {{ c.mascota.raza }}</b></div>
+    <div class="dato"><small>Peso</small><b>{{ c.peso_kg|default:c.mascota.peso_kg }} kg</b></div>
+    <div class="dato"><small>Cartilla</small><b>{{ c.mascota.codigo_cartilla }}</b></div>
+    <div class="dato"><small>Propietario</small><b>{{ c.mascota.propietario }}</b></div>
+    <div class="dato"><small>Motivo</small><b>{{ c.motivo }}</b></div>
+  </div>
+  <h3 style="margin:26px 0 6px">Diagnóstico</h3>
+  <p style="margin:0">{{ c.diagnostico }}</p>
+  <h3 style="margin:22px 0 8px">Indicaciones</h3>
+  {% if c.recetas.all %}
+  <table>
+    <thead><tr><th>Medicamento</th><th>Dosis</th><th>Frecuencia</th><th>Duración</th></tr></thead>
+    <tbody>{% for r in c.recetas.all %}<tr><td><b>{{ r.medicamento }}</b>{% if r.indicaciones %}<br><small>{{ r.indicaciones }}</small>{% endif %}</td><td>{{ r.dosis }}</td><td>{{ r.frecuencia }}</td><td>{{ r.duracion }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% else %}<p class="sutil">Sin medicamentos prescritos.</p>{% endif %}
+  {% if c.tratamiento %}<p style="margin-top:16px"><b>Tratamiento:</b> {{ c.tratamiento }}</p>{% endif %}
+  {% if c.proximo_control %}<p><b>Próximo control:</b> {{ c.proximo_control|date:"d/m/Y" }}</p>{% endif %}
+  <div class="firma"><div><b>{{ c.veterinario }}</b><br>Médico veterinario · Colegiatura {{ c.veterinario.colegiatura }}</div></div>
+</article>
+</body>
+</html>
