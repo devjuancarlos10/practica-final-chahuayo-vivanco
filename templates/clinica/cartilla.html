@@ -1,0 +1,71 @@
+{% load static %}<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cartilla digital de vacunación · VetCard Huancayo</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐾</text></svg>">
+  <link rel="stylesheet" href="{% static 'clinica/css/app.css' %}">
+</head>
+<body>
+{% include "clinica/_iconos.html" %}
+<div class="cartilla-wrap"><div class="cartilla">
+  <div class="cartilla-top">
+    <div class="marca-logo" style="background:var(--brand);color:#fff"><svg class="ico" viewBox="0 0 24 24"><use href="#i-paw"/></svg></div>
+    <div><b>Cartilla digital de vacunación</b><div class="sutil">VetCard · Huancayo</div></div>
+    <a href="{% url 'login' %}" class="sutil no-print" style="margin-left:auto">Acceso del personal</a>
+  </div>
+
+  <section class="card no-print" id="buscar">
+    <h2 style="margin-bottom:6px"><svg class="ico" viewBox="0 0 24 24"><use href="#i-search"/></svg>Consulte la cartilla de su mascota</h2>
+    <p class="sutil" style="margin-top:0">Ingrese el código que figura en la ficha entregada por la clínica y el DNI del propietario.</p>
+    <form id="form" class="grid3" style="align-items:end">
+      <div class="campo" style="margin:0"><label for="codigo">Código de cartilla</label><input id="codigo" placeholder="VC-2026-0001" required></div>
+      <div class="campo" style="margin:0"><label for="dni">DNI del propietario</label><input id="dni" maxlength="8" inputmode="numeric" required></div>
+      <button class="btn">Consultar</button>
+    </form>
+  </section>
+  <div id="resultado"></div>
+  <p class="pie">Solo se muestran datos de vacunación. Los diagnósticos y datos de contacto se mantienen en reserva (Ley N.° 29733).</p>
+</div></div>
+<script src="{% static 'clinica/js/api.js' %}"></script>
+<script src="{% static 'clinica/js/ui.js' %}"></script>
+<script>
+const qs = new URLSearchParams(location.search);
+if (qs.get('codigo')) { document.getElementById('codigo').value = qs.get('codigo'); document.getElementById('dni').focus(); }
+
+document.getElementById('form').onsubmit = async ev => {
+  ev.preventDefault();
+  const codigo = document.getElementById('codigo').value.trim().toUpperCase(), dni = document.getElementById('dni').value.trim();
+  const res = document.getElementById('resultado');
+  try {
+    const c = await api(`/api/cartilla/${encodeURIComponent(codigo)}/?dni=${encodeURIComponent(dni)}`);
+    const venc = c.vacunas.filter(v => v.alerta === 'vencida').length, prox = c.vacunas.filter(v => v.alerta === 'proxima').length;
+    const aviso = venc ? `<div class="aviso error">${ico('alert')}<span>Hay <b>${venc}</b> vacuna(s) vencida(s). Comuníquese con la clínica para programar la dosis.</span></div>`
+      : prox ? `<div class="aviso warn">${ico('bell')}<span>Tiene <b>${prox}</b> vacuna(s) próxima(s) en los siguientes días.</span></div>`
+      : `<div class="aviso ok">${ico('check')}<span>Las vacunas de ${esc(c.nombre)} están al día.</span></div>`;
+    res.innerHTML = `
+      <div class="cartilla-hero">
+        ${avatar(c.especie_display === 'Perro' ? 'perro' : c.especie_display === 'Gato' ? 'gato' : 'otro', 'xl')}
+        <div><h2>${esc(c.nombre)}</h2><p>${esc(c.especie_display)} · ${esc(c.raza)} · ${c.sexo === 'M' ? 'Macho' : 'Hembra'} · ${esc(c.edad)}</p>
+          <p>Propietario: ${esc(c.propietario)} · Código <b>${esc(c.codigo_cartilla)}</b></p></div>
+        <div class="qr-box"><img src="/cartilla/qr/${encodeURIComponent(c.codigo_cartilla)}.svg" alt="QR de la cartilla"><small>Escanee para abrir</small></div>
+      </div>
+      ${aviso}
+      <section class="card">
+        <div class="card-cab"><h2>${ico('syringe')}Vacunas</h2><button class="btn sec peq no-print" onclick="print()">${ico('printer', 'sm')}Imprimir</button></div>
+        <div class="tabla-wrap"><table><thead><tr><th>Vacuna</th><th>Previene</th><th>Programada</th><th>Aplicada</th><th>Estado</th></tr></thead><tbody>
+        ${c.vacunas.map(v => `<tr><td><b>${esc(v.vacuna)}</b></td><td><small>${esc(v.previene)}</small></td><td>${fFecha(v.fecha_programada)}</td>
+          <td>${v.fecha_aplicada ? fFecha(v.fecha_aplicada) + (v.lote ? `<br><small>Lote ${esc(v.lote)}</small>` : '') : '—'}</td><td>${badge(v.alerta)}</td></tr>`).join('')}
+        </tbody></table></div>
+      </section>
+      ${c.desparasitaciones.length ? `<section class="card"><div class="card-cab"><h2>${ico('pill')}Desparasitaciones</h2></div>
+        <div class="tabla-wrap"><table><thead><tr><th>Tipo</th><th>Producto</th><th>Fecha</th><th>Próxima</th></tr></thead><tbody>
+        ${c.desparasitaciones.map(d => `<tr><td>${d.tipo === 'interna' ? 'Interna' : 'Externa'}</td><td>${esc(d.producto)}</td><td>${fFecha(d.fecha)}</td><td>${fFecha(d.proxima_fecha)}</td></tr>`).join('')}
+        </tbody></table></div></section>` : ''}`;
+  } catch (e) {
+    res.innerHTML = `<div class="aviso error">${ico('alert')}<span>${e.status === 429 ? 'Demasiadas consultas seguidas. Espere un minuto e intente de nuevo.' : esc(errorTexto(e))}</span></div>`;
+  }
+};
+</script>
+</body>
+</html>

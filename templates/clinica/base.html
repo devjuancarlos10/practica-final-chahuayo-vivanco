@@ -1,0 +1,57 @@
+{% load static %}<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}VetCard{% endblock %} · VetCard Huancayo</title>
+  <link rel="stylesheet" href="{% static 'clinica/css/app.css' %}">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐾</text></svg>">
+</head>
+<body>
+{% include "clinica/_iconos.html" %}
+<div class="layout">
+  <aside class="sidebar">
+    <div class="marca">
+      <div class="marca-logo"><svg class="ico" viewBox="0 0 24 24"><use href="#i-paw"/></svg></div>
+      <div><b>VetCard</b><small>Historia clínica digital</small></div>
+    </div>
+    <nav>
+      <div class="nav-grupo">Principal</div>
+      <a href="{% url 'dashboard' %}" class="{% if activo == 'dashboard' %}activo{% endif %}"><svg class="ico" viewBox="0 0 24 24"><use href="#i-home"/></svg>Panel</a>
+      <a href="{% url 'mascotas' %}" class="{% if activo == 'mascotas' %}activo{% endif %}"><svg class="ico" viewBox="0 0 24 24"><use href="#i-paw"/></svg>Pacientes</a>
+      <a href="{% url 'calendario' %}" class="{% if activo == 'calendario' %}activo{% endif %}"><svg class="ico" viewBox="0 0 24 24"><use href="#i-calendar"/></svg>Calendario</a>
+      <a href="{% url 'agenda' %}" class="{% if activo == 'agenda' %}activo{% endif %}"><svg class="ico" viewBox="0 0 24 24"><use href="#i-clock"/></svg>Agenda</a>
+      <div class="nav-grupo">Herramientas</div>
+      <a href="{% url 'cartilla' %}" target="_blank"><svg class="ico" viewBox="0 0 24 24"><use href="#i-card"/></svg>Cartilla pública<span class="ext">↗</span></a>
+      <a href="/api/" target="_blank"><svg class="ico" viewBox="0 0 24 24"><use href="#i-code"/></svg>API REST<span class="ext">↗</span></a>
+      {% if user.is_staff %}<a href="/admin/" target="_blank"><svg class="ico" viewBox="0 0 24 24"><use href="#i-shield"/></svg>Administración<span class="ext">↗</span></a>{% endif %}
+    </nav>
+    <div class="usuario">
+      <span class="avatar-u">{{ user.get_username|first|upper }}</span>
+      <div><b>{{ user.get_full_name|default:user.get_username }}</b><small>{% if user.is_staff %}Administrador{% else %}Personal{% endif %}</small></div>
+      <form method="post" action="{% url 'logout' %}">{% csrf_token %}
+        <button class="btn-icono" title="Cerrar sesión" aria-label="Cerrar sesión"><svg class="ico" viewBox="0 0 24 24"><use href="#i-logout"/></svg></button>
+      </form>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <div class="buscador">
+        <svg class="ico" viewBox="0 0 24 24"><use href="#i-search"/></svg>
+        <input id="buscador-global" type="search" placeholder="Buscar paciente, código o DNI del propietario…" autocomplete="off" aria-label="Buscar paciente">
+        <kbd>/</kbd>
+        <div id="buscador-res" class="resultados oculto"></div>
+      </div>
+      <div class="fecha"><svg class="ico sm" viewBox="0 0 24 24"><use href="#i-calendar"/></svg><span id="fecha-hoy"></span></div>
+    </header>
+    <main class="contenido">{% block contenido %}{% endblock %}</main>
+  </div>
+</div>
+<script src="{% static 'clinica/js/api.js' %}"></script>
+<script src="{% static 'clinica/js/ui.js' %}"></script>
+<script>
+  document.getElementById('fecha-hoy').textContent = new Date().toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>
