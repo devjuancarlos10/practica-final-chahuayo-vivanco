@@ -1,0 +1,138 @@
+{% extends "clinica/base.html" %}
+{% block titulo %}Pacientes{% endblock %}
+{% block contenido %}
+<div class="cabecera">
+  <div><div class="miga"><a href="{% url 'dashboard' %}">Panel</a> / Pacientes</div>
+    <h1>Pacientes</h1><p>Mascotas registradas, con su código de cartilla y estado de vacunación.</p></div>
+  <div class="acciones"><button class="btn" id="btn-nuevo"><svg class="ico" viewBox="0 0 24 24"><use href="#i-plus"/></svg>Nuevo paciente</button></div>
+</div>
+
+<section class="card">
+  <div class="card-cab">
+    <div class="segmentado" id="filtro-especie">
+      <button data-e="" class="activo">Todos<span class="n" id="n-todos">0</span></button>
+      <button data-e="perro">🐶 Perros<span class="n" id="n-perro">0</span></button>
+      <button data-e="gato">🐱 Gatos<span class="n" id="n-gato">0</span></button>
+      <button data-e="otro">🐾 Otros<span class="n" id="n-otro">0</span></button>
+    </div>
+    <div class="buscador" style="max-width:320px"><svg class="ico" viewBox="0 0 24 24"><use href="#i-search"/></svg>
+      <input id="filtro-texto" type="search" placeholder="Filtrar por nombre, código o propietario"></div>
+  </div>
+  <div class="tabla-wrap">
+    <table>
+      <thead><tr><th>Paciente</th><th>Código</th><th>Raza / edad</th><th>Propietario</th><th>Vacunas</th><th></th></tr></thead>
+      <tbody id="tabla"><tr><td colspan="6" class="sutil">Cargando…</td></tr></tbody>
+    </table>
+  </div>
+</section>
+
+<div class="modal-fondo" id="modal-mascota">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="t-mascota">
+    <div class="modal-cab"><span class="ic t-brand"><svg class="ico" viewBox="0 0 24 24"><use href="#i-paw"/></svg></span>
+      <div style="flex:1"><h2 id="t-mascota">Nuevo paciente</h2><p>El código de cartilla se genera automáticamente.</p></div>
+      <button class="btn-icono" data-cerrar aria-label="Cerrar" style="color:#64748b"><svg class="ico" viewBox="0 0 24 24"><use href="#i-x"/></svg></button></div>
+    <form id="form-mascota" class="modal-cuerpo" novalidate>
+      <div class="campo">
+        <label for="m-propietario">Propietario</label>
+        <select id="m-propietario"></select>
+        <div class="ayuda"><a href="#" id="toggle-prop">+ Registrar un propietario nuevo</a></div>
+      </div>
+      <div id="nuevo-prop" class="oculto" style="background:#fafbfc;border:1px solid var(--line);border-radius:10px;padding:14px 14px 0;margin-bottom:14px">
+        <div class="grid2">
+          <div class="campo"><label for="p-nombres">Nombres</label><input id="p-nombres"></div>
+          <div class="campo"><label for="p-apellidos">Apellidos</label><input id="p-apellidos"></div>
+          <div class="campo"><label for="p-dni">DNI</label><input id="p-dni" maxlength="8" inputmode="numeric" placeholder="8 dígitos"></div>
+          <div class="campo"><label for="p-celular">Celular</label><input id="p-celular" maxlength="9" inputmode="numeric" placeholder="9 dígitos, inicia en 9"></div>
+        </div>
+      </div>
+      <div class="grid2">
+        <div class="campo"><label for="m-nombre">Nombre de la mascota</label><input id="m-nombre" required></div>
+        <div class="campo"><label for="m-especie">Especie</label><select id="m-especie"><option value="perro">Perro</option><option value="gato">Gato</option><option value="otro">Otro</option></select></div>
+        <div class="campo"><label for="m-raza">Raza</label><input id="m-raza" value="Mestizo"></div>
+        <div class="campo"><label for="m-sexo">Sexo</label><select id="m-sexo"><option value="M">Macho</option><option value="H">Hembra</option></select></div>
+        <div class="campo"><label for="m-nac">Fecha de nacimiento</label><input id="m-nac" type="date"></div>
+        <div class="campo"><label for="m-peso">Peso (kg)</label><input id="m-peso" type="number" step="0.1" min="0.1"></div>
+        <div class="campo"><label for="m-color">Color</label><input id="m-color"></div>
+        <div class="campo"><label for="m-chip">Microchip</label><input id="m-chip" placeholder="Opcional"></div>
+      </div>
+      <div class="campo"><label for="m-alergias">Alergias</label><textarea id="m-alergias" placeholder="Ninguna conocida"></textarea></div>
+      <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="m-ester" style="width:auto">Esterilizado</label>
+    </form>
+    <div class="modal-pie"><button class="btn sec" data-cerrar>Cancelar</button><button class="btn" id="guardar-mascota"><svg class="ico" viewBox="0 0 24 24"><use href="#i-check"/></svg>Registrar paciente</button></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+let MASCOTAS = [], ESPECIE = '';
+
+function pintar() {
+  const q = document.getElementById('filtro-texto').value.trim().toLowerCase();
+  const filas = MASCOTAS.filter(m => (!ESPECIE || m.especie === ESPECIE) &&
+    (!q || [m.nombre, m.codigo_cartilla, m.propietario_nombre, m.raza].join(' ').toLowerCase().includes(q)));
+  const tb = document.getElementById('tabla');
+  tb.innerHTML = filas.length ? filas.map(m => `<tr>
+      <td><div class="celda-mascota">${avatar(m.especie)}<div><a href="/mascotas/${m.id}/"><b>${esc(m.nombre)}</b></a><small>${esc(m.especie_display)} · ${m.sexo === 'M' ? 'Macho' : 'Hembra'}</small></div></div></td>
+      <td><span class="chip">${esc(m.codigo_cartilla)}</span></td>
+      <td>${esc(m.raza)}<br><small>${esc(m.edad)} · ${m.peso_kg} kg</small></td>
+      <td>${esc(m.propietario_nombre)}</td>
+      <td>${m.alertas_pendientes ? `<span class="badge b-vencida">${m.alertas_pendientes} por atender</span>` : '<span class="badge b-aldia">Al día</span>'}</td>
+      <td style="text-align:right"><a class="btn sec peq" href="/mascotas/${m.id}/">Ver ficha ${ico('right', 'sm')}</a></td></tr>`).join('')
+    : `<tr><td colspan="6"><div class="vacio-estado">${ico('search')}<div>No se encontraron pacientes.</div></div></td></tr>`;
+}
+
+async function cargar() {
+  MASCOTAS = await api('/api/mascotas/');
+  document.getElementById('n-todos').textContent = MASCOTAS.length;
+  for (const e of ['perro', 'gato', 'otro']) document.getElementById('n-' + e).textContent = MASCOTAS.filter(m => m.especie === e).length;
+  pintar();
+}
+
+document.querySelectorAll('#filtro-especie button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#filtro-especie button').forEach(x => x.classList.toggle('activo', x === b));
+  ESPECIE = b.dataset.e; pintar();
+});
+document.getElementById('filtro-texto').addEventListener('input', pintar);
+
+let propNuevo = false;
+document.getElementById('toggle-prop').onclick = e => {
+  e.preventDefault(); propNuevo = !propNuevo;
+  document.getElementById('nuevo-prop').classList.toggle('oculto', !propNuevo);
+  document.getElementById('m-propietario').disabled = propNuevo;
+  e.target.textContent = propNuevo ? '← Elegir un propietario existente' : '+ Registrar un propietario nuevo';
+};
+
+async function abrirNuevo() {
+  const props = await api('/api/propietarios/');
+  document.getElementById('m-propietario').innerHTML = props.map(p => `<option value="${p.id}">${esc(p.apellidos)}, ${esc(p.nombres)} · DNI ${esc(p.dni)}</option>`).join('');
+  document.getElementById('form-mascota').reset();
+  abrirModal('modal-mascota');
+}
+document.getElementById('btn-nuevo').onclick = abrirNuevo;
+
+const v = id => document.getElementById(id).value.trim();
+document.getElementById('guardar-mascota').onclick = e => conCarga(e.currentTarget, async () => {
+  limpiarErrores('modal-mascota');
+  let propietario = v('m-propietario');
+  try {
+    if (propNuevo) {
+      const p = await api('/api/propietarios/', { method: 'POST', body: { nombres: v('p-nombres'), apellidos: v('p-apellidos'), dni: v('p-dni'), celular: v('p-celular') } })
+        .catch(err => { mostrarErrores(err, { nombres: 'p-nombres', apellidos: 'p-apellidos', dni: 'p-dni', celular: 'p-celular' }); throw null; });
+      propietario = p.id;
+    }
+    const m = await api('/api/mascotas/', { method: 'POST', body: {
+      propietario, nombre: v('m-nombre'), especie: v('m-especie'), raza: v('m-raza') || 'Mestizo', sexo: v('m-sexo'),
+      fecha_nacimiento: v('m-nac') || null, peso_kg: v('m-peso') || null, color: v('m-color'), microchip: v('m-chip'),
+      alergias: v('m-alergias'), esterilizado: document.getElementById('m-ester').checked } });
+    cerrarModal('modal-mascota');
+    toast(`<b>${esc(m.nombre)}</b> quedó registrado con la cartilla <b>${esc(m.codigo_cartilla)}</b>. <a href="/mascotas/${m.id}/">Abrir ficha →</a>`, 'ok', 'Paciente registrado');
+    cargar();
+  } catch (err) {
+    if (err) mostrarErrores(err, { nombre: 'm-nombre', raza: 'm-raza', fecha_nacimiento: 'm-nac', peso_kg: 'm-peso', propietario: 'm-propietario', microchip: 'm-chip' });
+  }
+});
+
+cargar();
+if (new URLSearchParams(location.search).get('nuevo')) abrirNuevo();
+</script>
+{% endblock %}
