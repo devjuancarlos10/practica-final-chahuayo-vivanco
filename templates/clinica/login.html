@@ -1,0 +1,45 @@
+{% load static %}<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ingresar · VetCard Huancayo</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐾</text></svg>">
+  <link rel="stylesheet" href="{% static 'clinica/css/app.css' %}">
+</head>
+<body>
+{% include "clinica/_iconos.html" %}
+<div class="publico">
+  <section class="lado">
+    <div class="marca" style="border:0;padding:0">
+      <div class="marca-logo"><svg class="ico" viewBox="0 0 24 24"><use href="#i-paw"/></svg></div>
+      <div><b>VetCard</b><small>Huancayo</small></div>
+    </div>
+    <div>
+      <h2>La historia clínica de cada mascota, en un solo lugar.</h2>
+      <p>Consultas, recetas, vacunas y citas organizadas para el equipo de la clínica, con recordatorios automáticos de refuerzos.</p>
+      <ul>
+        <li><svg class="ico" viewBox="0 0 24 24"><use href="#i-file"/></svg>Ficha clínica digital con historial completo</li>
+        <li><svg class="ico" viewBox="0 0 24 24"><use href="#i-bell"/></svg>Alertas de vacunas vencidas y próximas</li>
+        <li><svg class="ico" viewBox="0 0 24 24"><use href="#i-message"/></svg>Recordatorios por WhatsApp en un clic</li>
+        <li><svg class="ico" viewBox="0 0 24 24"><use href="#i-qr"/></svg>Cartilla pública con código QR</li>
+      </ul>
+    </div>
+    <small style="opacity:.7">Caso 15 · Desarrollo de Aplicaciones Web · UNCP</small>
+  </section>
+  <section class="form">
+    <div class="caja">
+      <h1>Bienvenido</h1>
+      <p class="sutil" style="margin:0 0 22px">Ingrese con su usuario del personal de la clínica.</p>
+      {% if form.errors %}<div class="aviso error"><svg class="ico" viewBox="0 0 24 24"><use href="#i-alert"/></svg><span>Usuario o contraseña incorrectos.</span></div>{% endif %}
+      <form method="post">{% csrf_token %}
+        <div class="campo"><label for="id_username">Usuario</label><input id="id_username" name="username" autofocus required autocomplete="username"></div>
+        <div class="campo"><label for="id_password">Contraseña</label><input id="id_password" name="password" type="password" required autocomplete="current-password"></div>
+        <input type="hidden" name="next" value="{{ next }}">
+        <button class="btn" style="width:100%;padding:11px">Ingresar</button>
+      </form>
+      <div class="pie">¿Es propietario? <a href="{% url 'cartilla' %}">Consulte la cartilla de su mascota</a></div>
+    </div>
+  </section>
+</div>
+</body>
+</html>
