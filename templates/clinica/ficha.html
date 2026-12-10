@@ -1,0 +1,347 @@
+{% extends "clinica/base.html" %}
+{% block titulo %}{{ mascota.nombre }}{% endblock %}
+{% block contenido %}
+<div class="miga"><a href="{% url 'dashboard' %}">Panel</a> / <a href="{% url 'mascotas' %}">Pacientes</a> / {{ mascota.nombre }}</div>
+
+<section class="card">
+  <div class="ficha-hero">
+    <span id="hero-av"></span>
+    <div>
+      <h1 id="h-nombre">{{ mascota.nombre }}</h1>
+      <div class="sutil" id="h-sub"></div>
+      <div class="chips" id="h-chips"></div>
+    </div>
+    <div style="display:flex;gap:16px;align-items:center">
+      <div class="acciones" style="flex-direction:column;align-items:stretch">
+        <button class="btn" id="btn-consulta"><svg class="ico" viewBox="0 0 24 24"><use href="#i-steth"/></svg>Nueva consulta</button>
+        <button class="btn sec" id="btn-vacuna"><svg class="ico" viewBox="0 0 24 24"><use href="#i-syringe"/></svg>Programar vacuna</button>
+        <button class="btn sec" id="btn-despa"><svg class="ico" viewBox="0 0 24 24"><use href="#i-pill"/></svg>Desparasitación</button>
+      </div>
+      <a class="qr-box" href="{% url 'cartilla' %}?codigo={{ mascota.codigo_cartilla }}" target="_blank" title="Abrir la cartilla pública">
+        <img src="{% url 'cartilla-qr' mascota.codigo_cartilla %}" alt="Código QR de la cartilla {{ mascota.codigo_cartilla }}">
+        <small>{{ mascota.codigo_cartilla }}</small>
+      </a>
+    </div>
+  </div>
+  <div class="datos-grid" id="datos"></div>
+</section>
+
+<div class="ficha-cols">
+  <section class="card">
+    <div class="tabs" role="tablist">
+      <button class="activo" data-tab="consultas"><svg class="ico sm" viewBox="0 0 24 24"><use href="#i-file"/></svg>Consultas<span class="n" id="n-consultas">0</span></button>
+      <button data-tab="vacunas"><svg class="ico sm" viewBox="0 0 24 24"><use href="#i-syringe"/></svg>Vacunas<span class="n" id="n-vacunas">0</span></button>
+      <button data-tab="despa"><svg class="ico sm" viewBox="0 0 24 24"><use href="#i-pill"/></svg>Desparasitaciones<span class="n" id="n-despa">0</span></button>
+    </div>
+    <div id="tab-consultas"></div>
+    <div id="tab-vacunas" class="oculto"></div>
+    <div id="tab-despa" class="oculto"></div>
+  </section>
+
+  <div>
+    <section class="card">
+      <div class="card-cab"><h2><svg class="ico" viewBox="0 0 24 24"><use href="#i-activity"/></svg>Evolución del peso</h2><span class="sutil" id="peso-actual"></span></div>
+      <div id="grafico-peso"></div>
+    </section>
+    <section class="card">
+      <div class="card-cab"><h2><svg class="ico" viewBox="0 0 24 24"><use href="#i-bell"/></svg>Próximos refuerzos</h2></div>
+      <div class="mini-lista" id="proximas"></div>
+    </section>
+    <section class="card">
+      <div class="card-cab"><h2><svg class="ico" viewBox="0 0 24 24"><use href="#i-users"/></svg>Propietario</h2></div>
+      <div id="contacto"></div>
+    </section>
+  </div>
+</div>
+
+<!-- Modal: nueva consulta -->
+<div class="modal-fondo" id="modal-consulta">
+  <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal-cab"><span class="ic t-brand"><svg class="ico" viewBox="0 0 24 24"><use href="#i-steth"/></svg></span>
+      <div style="flex:1"><h2>Nueva consulta</h2><p>Se registrará en la historia clínica de {{ mascota.nombre }}.</p></div>
+      <button class="btn-icono" data-cerrar aria-label="Cerrar" style="color:#64748b"><svg class="ico" viewBox="0 0 24 24"><use href="#i-x"/></svg></button></div>
+    <div class="modal-cuerpo">
+      <div class="grid2">
+        <div class="campo"><label for="c-fecha">Fecha y hora</label><input id="c-fecha" type="datetime-local"></div>
+        <div class="campo"><label for="c-vet">Veterinario</label><select id="c-vet" class="sel-vet"></select></div>
+      </div>
+      <div class="campo"><label for="c-motivo">Motivo de consulta</label><input id="c-motivo" placeholder="Ej.: control anual, vómitos, cojera…"></div>
+      <div class="campo"><label for="c-anamnesis">Anamnesis</label><textarea id="c-anamnesis" placeholder="Lo que refiere el propietario"></textarea></div>
+      <div class="grid3">
+        <div class="campo"><label for="c-peso">Peso (kg)</label><input id="c-peso" type="number" step="0.1" min="0.1"></div>
+        <div class="campo"><label for="c-temp">Temperatura (°C)</label><input id="c-temp" type="number" step="0.1" placeholder="38.5"></div>
+        <div class="campo"><label for="c-control">Próximo control</label><input id="c-control" type="date"></div>
+      </div>
+      <div class="campo"><label for="c-diag">Diagnóstico</label><textarea id="c-diag"></textarea></div>
+      <div class="campo"><label for="c-trat">Tratamiento</label><textarea id="c-trat"></textarea></div>
+      <label>Receta</label>
+      <div id="recetas"></div>
+      <button type="button" class="btn sec peq" id="add-receta"><svg class="ico sm" viewBox="0 0 24 24"><use href="#i-plus"/></svg>Agregar medicamento</button>
+    </div>
+    <div class="modal-pie"><button class="btn sec" data-cerrar>Cancelar</button><button class="btn" id="guardar-consulta"><svg class="ico" viewBox="0 0 24 24"><use href="#i-check"/></svg>Guardar consulta</button></div>
+  </div>
+</div>
+
+<!-- Modal: programar vacuna -->
+<div class="modal-fondo" id="modal-vacuna">
+  <div class="modal chico" role="dialog" aria-modal="true">
+    <div class="modal-cab"><span class="ic t-blue"><svg class="ico" viewBox="0 0 24 24"><use href="#i-syringe"/></svg></span>
+      <div style="flex:1"><h2>Programar vacuna</h2><p>Solo se listan vacunas para la especie del paciente.</p></div>
+      <button class="btn-icono" data-cerrar aria-label="Cerrar" style="color:#64748b"><svg class="ico" viewBox="0 0 24 24"><use href="#i-x"/></svg></button></div>
+    <div class="modal-cuerpo">
+      <div class="campo"><label for="v-vacuna">Vacuna</label><select id="v-vacuna"></select><div class="ayuda" id="v-previene"></div></div>
+      <div class="campo"><label for="v-fecha">Fecha programada</label><input id="v-fecha" type="date"></div>
+      <div class="campo"><label for="v-obs">Observaciones</label><input id="v-obs" placeholder="Opcional"></div>
+    </div>
+    <div class="modal-pie"><button class="btn sec" data-cerrar>Cancelar</button><button class="btn" id="guardar-vacuna">Programar</button></div>
+  </div>
+</div>
+
+<!-- Modal: aplicar dosis (reemplaza al prompt del navegador) -->
+<div class="modal-fondo" id="modal-aplicar">
+  <div class="modal chico" role="dialog" aria-modal="true">
+    <div class="modal-cab"><span class="ic t-green"><svg class="ico" viewBox="0 0 24 24"><use href="#i-check"/></svg></span>
+      <div style="flex:1"><h2>Registrar dosis aplicada</h2><p id="a-sub"></p></div>
+      <button class="btn-icono" data-cerrar aria-label="Cerrar" style="color:#64748b"><svg class="ico" viewBox="0 0 24 24"><use href="#i-x"/></svg></button></div>
+    <div class="modal-cuerpo">
+      <div class="grid2">
+        <div class="campo"><label for="a-fecha">Fecha de aplicación</label><input id="a-fecha" type="date"></div>
+        <div class="campo"><label for="a-lote">N.° de lote</label><input id="a-lote" maxlength="30" placeholder="Ej.: L2311A"></div>
+      </div>
+      <div class="campo"><label for="a-vet">Veterinario que aplica</label><select id="a-vet" class="sel-vet"></select></div>
+      <div class="aviso ok" style="margin:0"><svg class="ico" viewBox="0 0 24 24"><use href="#i-info"/></svg><span id="a-refuerzo"></span></div>
+    </div>
+    <div class="modal-pie"><button class="btn sec" data-cerrar>Cancelar</button><button class="btn" id="guardar-aplicar"><svg class="ico" viewBox="0 0 24 24"><use href="#i-check"/></svg>Registrar dosis</button></div>
+  </div>
+</div>
+
+<!-- Modal: desparasitación -->
+<div class="modal-fondo" id="modal-despa">
+  <div class="modal chico" role="dialog" aria-modal="true">
+    <div class="modal-cab"><span class="ic t-violet"><svg class="ico" viewBox="0 0 24 24"><use href="#i-pill"/></svg></span>
+      <div style="flex:1"><h2>Registrar desparasitación</h2></div>
+      <button class="btn-icono" data-cerrar aria-label="Cerrar" style="color:#64748b"><svg class="ico" viewBox="0 0 24 24"><use href="#i-x"/></svg></button></div>
+    <div class="modal-cuerpo">
+      <div class="grid2">
+        <div class="campo"><label for="d-tipo">Tipo</label><select id="d-tipo"><option value="interna">Interna</option><option value="externa">Externa</option></select></div>
+        <div class="campo"><label for="d-producto">Producto</label><input id="d-producto" placeholder="Ej.: Drontal Plus"></div>
+        <div class="campo"><label for="d-fecha">Fecha</label><input id="d-fecha" type="date"></div>
+        <div class="campo"><label for="d-prox">Próxima dosis</label><input id="d-prox" type="date"></div>
+      </div>
+      <div class="ayuda">Sugerencia: interna cada 3 meses y externa cada mes.</div>
+    </div>
+    <div class="modal-pie"><button class="btn sec" data-cerrar>Cancelar</button><button class="btn" id="guardar-despa">Registrar</button></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const ID = {{ mascota.id }};
+let H = null, VETS = [], VACUNAS = [], APLICANDO = null;
+const $ = id => document.getElementById(id);
+const val = id => $(id).value.trim();
+const sumarDias = (iso, n) => { const d = new Date(iso + 'T12:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+
+// ---------- pestañas ----------
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('activo', x === b));
+  ['consultas', 'vacunas', 'despa'].forEach(t => $('tab-' + t).classList.toggle('oculto', t !== b.dataset.tab));
+});
+
+// ---------- pintado ----------
+function pintarCabecera() {
+  $('hero-av').innerHTML = avatar(H.especie, 'xl');
+  $('h-sub').textContent = `${H.especie_display} · ${H.raza} · ${H.sexo === 'M' ? 'Macho' : 'Hembra'} · ${H.edad}`;
+  const chips = [`<span class="chip">${ico('card', 'sm')}${esc(H.codigo_cartilla)}</span>`];
+  if (H.esterilizado) chips.push(`<span class="chip">Esterilizado</span>`);
+  if (H.microchip) chips.push(`<span class="chip">Chip ${esc(H.microchip)}</span>`);
+  if (H.alergias) chips.push(`<span class="chip alerta">${ico('alert', 'sm')}Alergia: ${esc(H.alergias)}</span>`);
+  if (H.alertas_pendientes) chips.push(`<span class="badge b-vencida">${H.alertas_pendientes} vacuna(s) por atender</span>`);
+  $('h-chips').innerHTML = chips.join('');
+  const p = H.propietario_detalle;
+  $('datos').innerHTML = [
+    ['Peso actual', `${H.peso_kg} kg`], ['Nacimiento', fFecha(H.fecha_nacimiento)], ['Color', H.color || '—'], ['Microchip', H.microchip || 'Sin registrar'],
+  ].map(([k, v]) => `<div class="dato"><small>${k}</small><b>${esc(v)}</b></div>`).join('');
+  $('contacto').innerHTML = `<div class="dato" style="margin-bottom:10px"><small>Nombre</small><b>${esc(p.nombres)} ${esc(p.apellidos)}</b></div>
+    <div class="grid2"><div class="dato"><small>DNI</small><b>${esc(p.dni)}</b></div><div class="dato"><small>Celular</small><b>${esc(p.celular)}</b></div></div>
+    ${p.direccion ? `<div class="dato" style="margin-top:10px"><small>Dirección</small><b>${esc(p.direccion)}</b></div>` : ''}
+    <div class="acciones" style="margin-top:14px">
+      <a class="btn wa peq" target="_blank" rel="noopener" href="https://wa.me/51${p.celular}">${ico('message', 'sm')}WhatsApp</a>
+      <a class="btn sec peq" href="tel:+51${p.celular}">${ico('phone', 'sm')}Llamar</a></div>`;
+}
+
+function pintarConsultas() {
+  $('n-consultas').textContent = H.consultas.length;
+  $('tab-consultas').innerHTML = H.consultas.length ? `<div class="timeline">${H.consultas.map(c => `
+    <div class="tl-item"><div class="tl-card">
+      <div class="fila-tit"><b>${esc(c.motivo)}</b><a class="btn sec peq" href="/consultas/${c.id}/receta/" target="_blank">${ico('printer', 'sm')}Imprimir receta</a></div>
+      <div class="meta"><span>${ico('calendar', 'sm')} ${fFechaHora(c.fecha)}</span><span>${ico('steth', 'sm')} ${esc(c.veterinario_nombre)}</span>
+        ${c.peso_kg ? `<span>${c.peso_kg} kg</span>` : ''}${c.temperatura_c ? `<span>${c.temperatura_c} °C</span>` : ''}</div>
+      <p><b>Diagnóstico:</b> ${esc(c.diagnostico)}</p>
+      ${c.tratamiento ? `<p><b>Tratamiento:</b> ${esc(c.tratamiento)}</p>` : ''}
+      ${c.proximo_control ? `<p class="sutil">Próximo control: ${fFecha(c.proximo_control)}</p>` : ''}
+      ${c.recetas.length ? `<div class="receta-box">${c.recetas.map(r => `<div>${ico('pill', 'sm')}<span><b>${esc(r.medicamento)}</b> · ${esc(r.dosis)} · ${esc(r.frecuencia)} · ${esc(r.duracion)}</span></div>`).join('')}</div>` : ''}
+    </div></div>`).join('')}</div>`
+    : `<div class="vacio-estado">${ico('file')}<div>Aún no hay consultas registradas.</div></div>`;
+}
+
+function pintarVacunas() {
+  const v = [...H.vacunas].sort((a, b) => b.fecha_programada.localeCompare(a.fecha_programada));
+  $('n-vacunas').textContent = v.length;
+  $('tab-vacunas').innerHTML = v.length ? `<div class="tabla-wrap"><table>
+    <thead><tr><th>Vacuna</th><th>Programada</th><th>Aplicada / lote</th><th>Estado</th><th></th></tr></thead><tbody>
+    ${v.map(a => `<tr>
+      <td><b>${esc(a.vacuna_nombre)}</b>${a.observaciones ? `<br><small>${esc(a.observaciones)}</small>` : ''}</td>
+      <td>${fFecha(a.fecha_programada)}</td>
+      <td>${a.fecha_aplicada ? `${fFecha(a.fecha_aplicada)}<br><small>Lote ${esc(a.lote || '—')} · ${esc(a.veterinario_nombre || '')}</small>` : '—'}</td>
+      <td>${badge(a.estado === 'programada' ? a.alerta : a.estado)}</td>
+      <td style="text-align:right;white-space:nowrap">${a.estado === 'programada' ? `
+        <button class="btn peq" onclick="abrirAplicar(${a.id})">${ico('check', 'sm')}Aplicar</button>
+        <button class="btn sec peq solo" title="Cancelar dosis" onclick="cancelarDosis(${a.id})">${ico('x', 'sm')}</button>` : ''}</td></tr>`).join('')}
+    </tbody></table></div>`
+    : `<div class="vacio-estado">${ico('syringe')}<div>No hay vacunas registradas.</div></div>`;
+  const prox = H.vacunas.filter(a => a.estado === 'programada').sort((a, b) => a.fecha_programada.localeCompare(b.fecha_programada)).slice(0, 4);
+  $('proximas').innerHTML = prox.length ? prox.map(a => `<div><div class="info"><b>${esc(a.vacuna_nombre)}</b><span class="sutil">${fFecha(a.fecha_programada)}</span></div>${badge(a.alerta)}</div>`).join('')
+    : '<div class="sutil">No hay refuerzos programados.</div>';
+}
+
+function pintarDespa() {
+  $('n-despa').textContent = H.desparasitaciones.length;
+  $('tab-despa').innerHTML = H.desparasitaciones.length ? `<div class="tabla-wrap"><table>
+    <thead><tr><th>Tipo</th><th>Producto</th><th>Fecha</th><th>Próxima</th></tr></thead><tbody>
+    ${H.desparasitaciones.map(d => `<tr><td><span class="chip">${d.tipo === 'interna' ? 'Interna' : 'Externa'}</span></td><td>${esc(d.producto)}</td><td>${fFecha(d.fecha)}</td>
+      <td>${d.proxima_fecha ? fFecha(d.proxima_fecha) : '—'}</td></tr>`).join('')}</tbody></table></div>`
+    : `<div class="vacio-estado">${ico('pill')}<div>No hay desparasitaciones registradas.</div></div>`;
+}
+
+function pintarPeso() {
+  const pts = H.consultas.filter(c => c.peso_kg).map(c => ({ f: c.fecha.slice(0, 10), p: +c.peso_kg })).sort((a, b) => a.f.localeCompare(b.f));
+  $('peso-actual').textContent = `${H.peso_kg} kg`;
+  if (pts.length < 2) { $('grafico-peso').innerHTML = '<div class="sutil">Se necesitan al menos dos consultas con peso para ver la evolución.</div>'; return; }
+  const W = 300, Hh = 150, m = { l: 34, r: 10, t: 12, b: 24 };
+  const min = Math.min(...pts.map(x => x.p)), max = Math.max(...pts.map(x => x.p));
+  const lo = Math.floor(min - 1), hi = Math.ceil(max + 1);
+  const x = i => m.l + i * (W - m.l - m.r) / (pts.length - 1);
+  const y = p => m.t + (hi - p) * (Hh - m.t - m.b) / (hi - lo);
+  const linea = pts.map((q, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(q.p).toFixed(1)}`).join(' ');
+  const area = `${linea} L${x(pts.length - 1)},${Hh - m.b} L${m.l},${Hh - m.b} Z`;
+  const guias = [lo, (lo + hi) / 2, hi].map(v => `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="#eef2f6"/><text x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end" font-size="10" fill="#94a3b8">${+v.toFixed(1)}</text>`).join('');
+  $('grafico-peso').innerHTML = `<svg class="grafico" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Evolución del peso">
+    <defs><linearGradient id="gp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f766e" stop-opacity=".22"/><stop offset="1" stop-color="#0f766e" stop-opacity="0"/></linearGradient></defs>
+    ${guias}<path d="${area}" fill="url(#gp)"/><path d="${linea}" fill="none" stroke="#0f766e" stroke-width="2.2" stroke-linejoin="round"/>
+    ${pts.map((q, i) => `<circle cx="${x(i)}" cy="${y(q.p)}" r="3.5" fill="#fff" stroke="#0f766e" stroke-width="2"><title>${fFecha(q.f)}: ${q.p} kg</title></circle>
+      <text x="${x(i)}" y="${Hh - 6}" text-anchor="middle" font-size="9.5" fill="#94a3b8">${q.f.slice(5, 7)}/${q.f.slice(2, 4)}</text>`).join('')}</svg>`;
+}
+
+async function cargar() {
+  H = await api(`/api/mascotas/${ID}/historial/`);
+  pintarCabecera(); pintarConsultas(); pintarVacunas(); pintarDespa(); pintarPeso();
+}
+
+async function cargarCatalogos() {
+  [VETS, VACUNAS] = await Promise.all([api('/api/veterinarios/'), api('/api/vacunas/?especie={{ mascota.especie }}')]);
+  const opts = VETS.filter(v => v.activo).map(v => `<option value="${v.id}">${esc(v.nombre_completo)}</option>`).join('');
+  document.querySelectorAll('.sel-vet').forEach(s => s.innerHTML = opts);
+  $('v-vacuna').innerHTML = VACUNAS.map(v => `<option value="${v.id}">${esc(v.nombre)}${v.es_esencial ? ' (esencial)' : ''}</option>`).join('');
+  $('v-vacuna').onchange = () => { const v = VACUNAS.find(x => x.id == $('v-vacuna').value); $('v-previene').textContent = v ? 'Previene: ' + v.previene : ''; };
+  $('v-vacuna').onchange();
+}
+
+// ---------- consulta ----------
+function filaReceta() {
+  const d = document.createElement('div'); d.className = 'receta-fila';
+  d.innerHTML = `<input placeholder="Medicamento" data-k="medicamento"><input placeholder="Dosis" data-k="dosis"><input placeholder="Frecuencia" data-k="frecuencia"><input placeholder="Duración" data-k="duracion">
+    <button type="button" class="btn sec solo" aria-label="Quitar">${ico('x', 'sm')}</button>`;
+  d.querySelector('button').onclick = () => d.remove();
+  $('recetas').appendChild(d);
+}
+$('add-receta').onclick = filaReceta;
+$('btn-consulta').onclick = () => {
+  document.querySelectorAll('#modal-consulta input, #modal-consulta textarea').forEach(i => i.value = '');
+  $('recetas').innerHTML = ''; filaReceta();
+  const ahora = new Date(); $('c-fecha').value = new Date(ahora - ahora.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  $('c-peso').value = H.peso_kg;
+  abrirModal('modal-consulta');
+};
+$('guardar-consulta').onclick = e => conCarga(e.currentTarget, async () => {
+  limpiarErrores('modal-consulta');
+  const recetas = [...document.querySelectorAll('#recetas .receta-fila')].map(f => Object.fromEntries([...f.querySelectorAll('input')].map(i => [i.dataset.k, i.value.trim()]))).filter(r => r.medicamento);
+  try {
+    await api('/api/consultas/', { method: 'POST', body: {
+      mascota: ID, veterinario: val('c-vet'), fecha: val('c-fecha'), motivo: val('c-motivo'), anamnesis: val('c-anamnesis'),
+      peso_kg: val('c-peso') || null, temperatura_c: val('c-temp') || null, diagnostico: val('c-diag'), tratamiento: val('c-trat'),
+      proximo_control: val('c-control') || null, recetas } });
+    cerrarModal('modal-consulta');
+    toast(`La consulta se agregó a la historia clínica${recetas.length ? ` con ${recetas.length} medicamento(s) en la receta` : ''}.`, 'ok', 'Consulta registrada');
+    cargar();
+  } catch (err) {
+    mostrarErrores(err, { fecha: 'c-fecha', veterinario: 'c-vet', motivo: 'c-motivo', diagnostico: 'c-diag', peso_kg: 'c-peso', temperatura_c: 'c-temp', proximo_control: 'c-control' });
+  }
+});
+
+// ---------- programar vacuna ----------
+$('btn-vacuna').onclick = () => { $('v-fecha').value = hoyISO(); $('v-obs').value = ''; abrirModal('modal-vacuna'); };
+$('guardar-vacuna').onclick = e => conCarga(e.currentTarget, async () => {
+  limpiarErrores('modal-vacuna');
+  try {
+    const a = await api('/api/aplicaciones/', { method: 'POST', body: { mascota: ID, vacuna: val('v-vacuna'), fecha_programada: val('v-fecha'), observaciones: val('v-obs') } });
+    cerrarModal('modal-vacuna');
+    toast(`${esc(a.vacuna_nombre)} quedó programada para el ${fFecha(a.fecha_programada)}.`, 'ok', 'Vacuna programada');
+    await cargar(); document.querySelector('[data-tab="vacunas"]').click();
+  } catch (err) { mostrarErrores(err, { vacuna: 'v-vacuna', fecha_programada: 'v-fecha' }); }
+});
+
+// ---------- aplicar dosis ----------
+function abrirAplicar(id) {
+  const a = H.vacunas.find(x => x.id === id); if (!a) return;
+  APLICANDO = a;
+  const vac = VACUNAS.find(v => v.id === a.vacuna);
+  $('a-sub').textContent = `${a.vacuna_nombre} · programada para el ${fFecha(a.fecha_programada)}`;
+  $('a-fecha').value = hoyISO(); $('a-lote').value = '';
+  const upd = () => $('a-refuerzo').innerHTML = vac && vac.intervalo_refuerzo_dias
+    ? `Al registrar la dosis se programará el siguiente refuerzo para el <b>${fFecha(sumarDias($('a-fecha').value || hoyISO(), vac.intervalo_refuerzo_dias))}</b>.`
+    : 'Esta vacuna no tiene refuerzo periódico.';
+  $('a-fecha').oninput = upd; upd();
+  abrirModal('modal-aplicar');
+}
+$('guardar-aplicar').onclick = e => conCarga(e.currentTarget, async () => {
+  limpiarErrores('modal-aplicar');
+  try {
+    const r = await api(`/api/aplicaciones/${APLICANDO.id}/aplicar/`, { method: 'POST', body: { fecha_aplicada: val('a-fecha'), lote: val('a-lote'), veterinario: val('a-vet') } });
+    cerrarModal('modal-aplicar');
+    toast(r.siguiente_refuerzo ? `Siguiente refuerzo programado para el <b>${fFecha(r.siguiente_refuerzo.fecha_programada)}</b>.` : 'La dosis quedó registrada.', 'ok', `${esc(r.aplicada.vacuna_nombre)} aplicada`);
+    await cargar(); document.querySelector('[data-tab="vacunas"]').click();
+  } catch (err) { mostrarErrores(err, { fecha_aplicada: 'a-fecha', lote: 'a-lote', veterinario: 'a-vet' }); }
+});
+
+async function cancelarDosis(id) {
+  const a = H.vacunas.find(x => x.id === id);
+  const ok = await confirmar({ titulo: 'Cancelar dosis programada', peligro: true, aceptar: 'Sí, cancelar dosis', icono: 'x',
+    mensaje: `<p style="margin:0">Se cancelará <b>${esc(a.vacuna_nombre)}</b> del ${fFecha(a.fecha_programada)}. Quedará en el historial como cancelada y dejará de generar alertas.</p>` });
+  if (!ok) return;
+  try { await api(`/api/aplicaciones/${id}/cancelar/`, { method: 'POST', body: {} }); toast('La dosis se marcó como cancelada.', 'info', 'Dosis cancelada'); cargar(); }
+  catch (err) { toast(esc(errorTexto(err)), 'error'); }
+}
+
+// ---------- desparasitación ----------
+$('d-tipo').onchange = () => { $('d-prox').value = sumarDias($('d-fecha').value || hoyISO(), $('d-tipo').value === 'interna' ? 90 : 30); };
+$('d-fecha').oninput = $('d-tipo').onchange;
+$('btn-despa').onclick = () => { $('d-producto').value = ''; $('d-fecha').value = hoyISO(); $('d-tipo').onchange(); abrirModal('modal-despa'); };
+$('guardar-despa').onclick = e => conCarga(e.currentTarget, async () => {
+  limpiarErrores('modal-despa');
+  try {
+    await api('/api/desparasitaciones/', { method: 'POST', body: { mascota: ID, tipo: val('d-tipo'), producto: val('d-producto'), fecha: val('d-fecha'), proxima_fecha: val('d-prox') || null } });
+    cerrarModal('modal-despa'); toast('La desparasitación quedó registrada.', 'ok', 'Registrado');
+    await cargar(); document.querySelector('[data-tab="despa"]').click();
+  } catch (err) { mostrarErrores(err, { tipo: 'd-tipo', producto: 'd-producto', fecha: 'd-fecha', proxima_fecha: 'd-prox' }); }
+});
+
+(async () => {
+  try {
+    await Promise.all([cargar(), cargarCatalogos()]);
+    const ap = +new URLSearchParams(location.search).get('aplicar');
+    if (ap) { document.querySelector('[data-tab="vacunas"]').click(); abrirAplicar(ap); }
+  } catch (e) { toast(esc(errorTexto(e)), 'error'); }
+})();
+</script>
+{% endblock %}

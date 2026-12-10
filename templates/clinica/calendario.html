@@ -1,0 +1,78 @@
+{% extends "clinica/base.html" %}
+{% block titulo %}Calendario{% endblock %}
+{% block contenido %}
+<div class="cabecera">
+  <div><div class="miga"><a href="{% url 'dashboard' %}">Panel</a> / Calendario</div>
+    <h1 id="titulo-mes">Calendario</h1><p>Refuerzos de vacunas, desparasitaciones y citas del mes.</p></div>
+  <div class="acciones">
+    <button class="btn sec solo" id="prev" aria-label="Mes anterior"><svg class="ico" viewBox="0 0 24 24"><use href="#i-left"/></svg></button>
+    <button class="btn sec" id="hoy">Hoy</button>
+    <button class="btn sec solo" id="next" aria-label="Mes siguiente"><svg class="ico" viewBox="0 0 24 24"><use href="#i-right"/></svg></button>
+  </div>
+</div>
+<div class="cal-layout">
+  <section class="card">
+    <div class="leyenda" style="margin-bottom:14px">
+      <span><i style="background:var(--red)"></i>Vencida</span><span><i style="background:var(--amber)"></i>Próxima</span>
+      <span><i style="background:var(--blue)"></i>Programada</span><span><i style="background:var(--green)"></i>Aplicada / atendida</span>
+      <span><i style="background:var(--violet)"></i>Cita</span>
+    </div>
+    <div class="cal" id="cal"></div>
+  </section>
+  <section class="card">
+    <div class="card-cab"><h2><svg class="ico" viewBox="0 0 24 24"><use href="#i-calendar"/></svg><span id="dia-tit">Día</span></h2></div>
+    <div id="dia-lista"></div>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const DIAS = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
+const COLOR = { vencida: 'var(--red)', proxima: 'var(--amber)', programada: 'var(--blue)', pendiente: 'var(--violet)', aplicada: 'var(--green)', atendida: 'var(--green)', cancelada: '#94a3b8' };
+const TIPO = { vacuna: 'Vacuna', desparasitacion: 'Desparasitación', cita: 'Cita' };
+const qs = new URLSearchParams(location.search);
+let ref = qs.get('fecha') ? new Date(qs.get('fecha') + 'T12:00') : new Date();
+let SEL = qs.get('fecha') || hoyISO(), EVENTOS = [];
+const iso = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+function pintarDia() {
+  const lista = EVENTOS.filter(e => e.fecha === SEL);
+  const [a, m, d] = SEL.split('-');
+  document.getElementById('dia-tit').textContent = new Date(SEL + 'T12:00').toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long' });
+  document.getElementById('dia-lista').innerHTML = lista.length ? lista.map(e => `<div class="dia-ev">
+      <span class="punto" style="background:${e.tipo === 'cita' && e.estado === 'pendiente' ? 'var(--violet)' : COLOR[e.estado]}"></span>
+      <div style="flex:1;min-width:0"><a href="/mascotas/${e.mascota}/"><b>${esc(e.titulo)}</b></a><div class="sutil">${TIPO[e.tipo]}</div></div>
+      ${badge(e.estado)}</div>`).join('')
+    : `<div class="vacio-estado">${ico('check')}<div>Sin eventos este día.</div></div>`;
+  document.querySelectorAll('.cal .dia').forEach(x => x.classList.toggle('sel', x.dataset.f === SEL));
+}
+
+async function cargar() {
+  const ini = new Date(ref.getFullYear(), ref.getMonth(), 1);
+  const desde = new Date(ini); desde.setDate(1 - ((ini.getDay() + 6) % 7));
+  const hasta = new Date(desde); hasta.setDate(desde.getDate() + 41);
+  document.getElementById('titulo-mes').textContent = MESES[ref.getMonth()].replace(/^./, c => c.toUpperCase()) + ' ' + ref.getFullYear();
+  const r = await api(`/api/calendario/?desde=${iso(desde)}&hasta=${iso(hasta)}`);
+  EVENTOS = r.eventos;
+  const porDia = {};
+  EVENTOS.forEach(e => (porDia[e.fecha] ||= []).push(e));
+  let html = DIAS.map(d => `<div class="dow">${d}</div>`).join('');
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(desde); d.setDate(desde.getDate() + i);
+    const f = iso(d), evs = porDia[f] || [];
+    const cls = ['dia', d.getMonth() !== ref.getMonth() && 'fuera', f === hoyISO() && 'hoy'].filter(Boolean).join(' ');
+    html += `<div class="${cls}" data-f="${f}"><div class="num">${d.getDate()}</div>
+      ${evs.slice(0, 3).map(e => `<span class="ev ${e.tipo === 'cita' && e.estado === 'pendiente' ? 'cita' : e.estado}" title="${esc(e.titulo)}">${esc(e.titulo)}</span>`).join('')}
+      ${evs.length > 3 ? `<span class="mas">+${evs.length - 3} más</span>` : ''}</div>`;
+  }
+  const cal = document.getElementById('cal');
+  cal.innerHTML = html;
+  cal.querySelectorAll('.dia').forEach(x => x.onclick = () => { SEL = x.dataset.f; pintarDia(); });
+  pintarDia();
+}
+document.getElementById('prev').onclick = () => { ref = new Date(ref.getFullYear(), ref.getMonth() - 1, 1); cargar(); };
+document.getElementById('next').onclick = () => { ref = new Date(ref.getFullYear(), ref.getMonth() + 1, 1); cargar(); };
+document.getElementById('hoy').onclick = () => { ref = new Date(); SEL = hoyISO(); cargar(); };
+cargar().catch(e => toast(esc(errorTexto(e)), 'error'));
+</script>
+{% endblock %}

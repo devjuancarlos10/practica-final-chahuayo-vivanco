@@ -1,0 +1,139 @@
+{% extends "clinica/base.html" %}
+{% block titulo %}Agenda{% endblock %}
+{% block contenido %}
+<div class="cabecera">
+  <div><div class="miga"><a href="{% url 'dashboard' %}">Panel</a> / Agenda</div>
+    <h1>Agenda de citas</h1><p>Horario de atención: lunes a viernes de 9:00 a 19:00 y sábados de 9:00 a 14:00.</p></div>
+  <div class="acciones">
+    <select id="vet" style="width:auto"></select>
+    <input id="fecha" type="date" style="width:auto">
+    <button class="btn" id="btn-cita"><svg class="ico" viewBox="0 0 24 24"><use href="#i-plus"/></svg>Nueva cita</button>
+  </div>
+</div>
+<div class="cal-layout">
+  <section class="card">
+    <div class="card-cab"><h2><svg class="ico" viewBox="0 0 24 24"><use href="#i-clock"/></svg><span id="tit-dia">Citas</span></h2>
+      <div class="acciones"><button class="btn sec solo" id="prev" aria-label="Día anterior"><svg class="ico" viewBox="0 0 24 24"><use href="#i-left"/></svg></button>
+        <button class="btn sec peq" id="hoy">Hoy</button>
+        <button class="btn sec solo" id="next" aria-label="Día siguiente"><svg class="ico" viewBox="0 0 24 24"><use href="#i-right"/></svg></button></div></div>
+    <div class="slots" id="slots"></div>
+  </section>
+  <section class="card">
+    <div class="card-cab"><h2><svg class="ico" viewBox="0 0 24 24"><use href="#i-activity"/></svg>Resumen del día</h2></div>
+    <div class="datos-grid" style="grid-template-columns:1fr 1fr 1fr;margin-top:0;padding-top:0;border:0">
+      <div class="dato"><small>Pendientes</small><b id="r-pend">0</b></div>
+      <div class="dato"><small>Atendidas</small><b id="r-aten">0</b></div>
+      <div class="dato"><small>Canceladas</small><b id="r-canc">0</b></div>
+    </div>
+    <p class="sutil" style="margin-bottom:0">El sistema impide registrar dos citas que se crucen en el horario del mismo veterinario.</p>
+  </section>
+</div>
+
+<div class="modal-fondo" id="modal-cita">
+  <div class="modal chico" role="dialog" aria-modal="true">
+    <div class="modal-cab"><span class="ic t-violet"><svg class="ico" viewBox="0 0 24 24"><use href="#i-calendar"/></svg></span>
+      <div style="flex:1"><h2>Nueva cita</h2><p id="cita-sub"></p></div>
+      <button class="btn-icono" data-cerrar aria-label="Cerrar" style="color:#64748b"><svg class="ico" viewBox="0 0 24 24"><use href="#i-x"/></svg></button></div>
+    <div class="modal-cuerpo">
+      <div class="campo"><label for="ci-mascota">Paciente</label><select id="ci-mascota"></select></div>
+      <div class="grid2">
+        <div class="campo"><label for="ci-inicio">Inicio</label><input id="ci-inicio" type="datetime-local" step="900"></div>
+        <div class="campo"><label for="ci-dur">Duración</label><select id="ci-dur"><option value="20">20 min</option><option value="30" selected>30 min</option><option value="45">45 min</option><option value="60">60 min</option></select></div>
+      </div>
+      <div class="campo"><label for="ci-motivo">Motivo</label><input id="ci-motivo" placeholder="Ej.: vacunación, control post operatorio"></div>
+    </div>
+    <div class="modal-pie"><button class="btn sec" data-cerrar>Cancelar</button><button class="btn" id="guardar-cita">Agendar cita</button></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const $ = id => document.getElementById(id);
+let VETS = [], CITAS = [];
+const qs = new URLSearchParams(location.search);
+$('fecha').value = qs.get('fecha') || hoyISO();
+
+function moverDia(n) { const d = new Date($('fecha').value + 'T12:00'); d.setDate(d.getDate() + n); $('fecha').value = d.toISOString().slice(0, 10); cargar(); }
+
+function pintar() {
+  const dia = new Date($('fecha').value + 'T12:00');
+  $('tit-dia').textContent = dia.toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long' });
+  const finH = dia.getDay() === 6 ? 14 : 19;
+  let html = '';
+  if (dia.getDay() === 0 && !CITAS.length) html = `<div class="vacio-estado">${ico('calendar')}<div>Domingo: la clínica no atiende.</div></div>`;
+  else {
+    const horas = new Set(); for (let h = 9; h < finH; h++) horas.add(h);
+    CITAS.forEach(c => horas.add(+c.inicio.slice(11, 13)));
+    if (dia.getDay() === 0) html = `<div class="aviso warn">${ico('alert')}<span>Domingo: fuera del horario habitual de atención.</span></div>`;
+    for (const h of [...horas].sort((a, b) => a - b)) {
+    const hh = String(h).padStart(2, '0');
+    const enHora = CITAS.filter(c => c.inicio.slice(11, 13) === hh);
+    html += `<div class="slot"><div class="h">${hh}:00</div><div>${enHora.map(c => `
+      <div class="cita-card ${c.estado}">
+        ${avatar(c.especie || 'otro')}
+        <div class="info"><b>${c.inicio.slice(11, 16)}–${c.fin.slice(11, 16)} · ${esc(c.mascota_nombre)}</b><span class="sutil">${esc(c.motivo)}</span></div>
+        ${badge(c.estado)}
+        ${c.estado === 'pendiente' ? `<button class="btn peq" onclick="cambiar(${c.id}, 'atendida')">${ico('check', 'sm')}Atendida</button>
+          <button class="btn sec peq solo" title="Cancelar cita" onclick="cambiar(${c.id}, 'cancelada')">${ico('x', 'sm')}</button>` : ''}
+        <a class="btn sec peq solo" href="/mascotas/${c.mascota}/" title="Ver ficha">${ico('file', 'sm')}</a>
+      </div>`).join('')}</div></div>`;
+  }}
+  $('slots').innerHTML = html;
+  $('r-pend').textContent = CITAS.filter(c => c.estado === 'pendiente').length;
+  $('r-aten').textContent = CITAS.filter(c => c.estado === 'atendida').length;
+  $('r-canc').textContent = CITAS.filter(c => c.estado === 'cancelada').length;
+}
+
+let MASCOTAS = [];
+async function cargar() {
+  history.replaceState(null, '', `?vet=${$('vet').value}&fecha=${$('fecha').value}`);
+  CITAS = await api(`/api/veterinarios/${$('vet').value}/agenda/?fecha=${$('fecha').value}`);
+  CITAS.forEach(c => c.especie = (MASCOTAS.find(m => m.id === c.mascota) || {}).especie);
+  CITAS.sort((a, b) => a.inicio.localeCompare(b.inicio));
+  pintar();
+}
+
+async function cambiar(id, estado) {
+  const c = CITAS.find(x => x.id === id);
+  const atender = estado === 'atendida';
+  const ok = await confirmar({
+    titulo: atender ? 'Marcar cita como atendida' : 'Cancelar cita',
+    mensaje: `<p style="margin:0">${atender ? 'Se registrará como atendida' : 'Se cancelará'} la cita de <b>${esc(c.mascota_nombre)}</b> de las ${c.inicio.slice(11, 16)} (${esc(c.motivo)}).</p>`,
+    aceptar: atender ? 'Marcar atendida' : 'Sí, cancelar', peligro: !atender, icono: atender ? 'check' : 'x' });
+  if (!ok) return;
+  try {
+    await api(`/api/citas/${id}/`, { method: 'PATCH', body: { estado } });
+    toast(atender ? `La cita de ${esc(c.mascota_nombre)} quedó como atendida. <a href="/mascotas/${c.mascota}/">Registrar consulta →</a>` : `La cita de ${esc(c.mascota_nombre)} fue cancelada.`, atender ? 'ok' : 'info', atender ? 'Cita atendida' : 'Cita cancelada');
+    cargar();
+  } catch (e) { toast(esc(errorTexto(e)), 'error'); }
+}
+
+$('btn-cita').onclick = () => {
+  const vet = VETS.find(v => v.id == $('vet').value);
+  $('cita-sub').textContent = 'Con ' + vet.nombre_completo;
+  $('ci-inicio').value = $('fecha').value + 'T09:00'; $('ci-motivo').value = '';
+  abrirModal('modal-cita');
+};
+$('guardar-cita').onclick = e => conCarga(e.currentTarget, async () => {
+  limpiarErrores('modal-cita');
+  try {
+    const c = await api('/api/citas/', { method: 'POST', body: { veterinario: $('vet').value, mascota: $('ci-mascota').value, inicio: $('ci-inicio').value, duracion_min: $('ci-dur').value, motivo: $('ci-motivo').value.trim() } });
+    cerrarModal('modal-cita');
+    toast(`${esc(c.mascota_nombre)} · ${fFechaHora(c.inicio)}`, 'ok', 'Cita agendada');
+    $('fecha').value = c.inicio.slice(0, 10); cargar();
+  } catch (err) { mostrarErrores(err, { inicio: 'ci-inicio', mascota: 'ci-mascota', motivo: 'ci-motivo', duracion_min: 'ci-dur' }); }
+});
+
+$('prev').onclick = () => moverDia(-1); $('next').onclick = () => moverDia(1);
+$('hoy').onclick = () => { $('fecha').value = hoyISO(); cargar(); };
+$('fecha').onchange = cargar; $('vet').onchange = cargar;
+
+(async () => {
+  [VETS, MASCOTAS] = await Promise.all([api('/api/veterinarios/'), api('/api/mascotas/')]);
+  $('vet').innerHTML = VETS.filter(v => v.activo).map(v => `<option value="${v.id}">${esc(v.nombre_completo)}</option>`).join('');
+  if (qs.get('vet')) $('vet').value = qs.get('vet');
+  $('ci-mascota').innerHTML = MASCOTAS.map(m => `<option value="${m.id}">${esc(m.nombre)} · ${esc(m.propietario_nombre)}</option>`).join('');
+  cargar();
+})().catch(e => toast(esc(errorTexto(e)), 'error'));
+</script>
+{% endblock %}
