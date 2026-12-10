@@ -1,0 +1,122 @@
+{% extends "clinica/base.html" %}
+{% block titulo %}Panel{% endblock %}
+{% block contenido %}
+<div class="cabecera">
+  <div>
+    <h1>Hola, {{ user.first_name|default:user.get_username }} 👋</h1>
+    <p>Resumen de la clínica y refuerzos de vacunas que requieren atención.</p>
+  </div>
+  <div class="acciones">
+    <a class="btn sec" href="{% url 'agenda' %}"><svg class="ico" viewBox="0 0 24 24"><use href="#i-clock"/></svg>Agenda de hoy</a>
+    <a class="btn" href="{% url 'mascotas' %}?nuevo=1"><svg class="ico" viewBox="0 0 24 24"><use href="#i-plus"/></svg>Nuevo paciente</a>
+  </div>
+</div>
+
+<div class="kpis" id="kpis">
+  <div class="kpi"><span class="ic t-red"><svg class="ico" viewBox="0 0 24 24"><use href="#i-alert"/></svg></span><div><div class="valor" id="k-vencidas">–</div><div class="etq">Vacunas vencidas</div></div></div>
+  <div class="kpi"><span class="ic t-amber"><svg class="ico" viewBox="0 0 24 24"><use href="#i-bell"/></svg></span><div><div class="valor" id="k-proximas">–</div><div class="etq">Próximas (7 días)</div></div></div>
+  <div class="kpi"><span class="ic t-violet"><svg class="ico" viewBox="0 0 24 24"><use href="#i-clock"/></svg></span><div><div class="valor" id="k-citas">–</div><div class="etq">Citas de hoy</div></div></div>
+  <div class="kpi"><span class="ic t-brand"><svg class="ico" viewBox="0 0 24 24"><use href="#i-paw"/></svg></span><div><div class="valor" id="k-mascotas">–</div><div class="etq">Pacientes registrados</div></div></div>
+</div>
+
+<div class="grid-dash">
+  <section class="card">
+    <div class="card-cab">
+      <h2><svg class="ico" viewBox="0 0 24 24"><use href="#i-syringe"/></svg>Refuerzos por atender</h2>
+      <div class="acciones">
+        <div class="segmentado" id="filtro-alertas">
+          <button data-f="todas" class="activo">Todas<span class="n" id="n-todas">0</span></button>
+          <button data-f="vencida">Vencidas<span class="n" id="n-vencida">0</span></button>
+          <button data-f="proxima">Próximas<span class="n" id="n-proxima">0</span></button>
+        </div>
+        <a class="btn sec peq" href="/api/alertas/exportar/?dias=30" title="Descargar en Excel (CSV)"><svg class="ico sm" viewBox="0 0 24 24"><use href="#i-download"/></svg>Exportar</a>
+      </div>
+    </div>
+    <div class="tabla-wrap">
+      <table>
+        <thead><tr><th>Paciente</th><th>Vacuna</th><th>Fecha</th><th>Estado</th><th style="text-align:right">Acciones</th></tr></thead>
+        <tbody id="tabla-alertas"><tr><td colspan="5" class="sutil">Cargando…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <div>
+    <section class="card">
+      <div class="card-cab"><h2><svg class="ico" viewBox="0 0 24 24"><use href="#i-clock"/></svg>Citas de hoy</h2><a href="{% url 'agenda' %}" class="sutil">Ver agenda →</a></div>
+      <div class="mini-lista" id="citas-hoy"><div class="sutil">Cargando…</div></div>
+    </section>
+    <section class="card">
+      <div class="card-cab"><h2><svg class="ico" viewBox="0 0 24 24"><use href="#i-shield"/></svg>Cobertura de vacunación</h2></div>
+      <div class="anillo">
+        <svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.9" fill="none" stroke="#e2e8f0" stroke-width="3.5"/>
+          <circle id="anillo-arco" cx="18" cy="18" r="15.9" fill="none" stroke="#0f766e" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="0 100"/></svg>
+        <div><div class="pct" id="cob-pct">–</div><div class="sutil" id="cob-txt">pacientes sin dosis vencidas</div></div>
+      </div>
+      <div class="datos-grid" style="grid-template-columns:1fr 1fr">
+        <div class="dato"><small>Dosis aplicadas este mes</small><b id="k-aplicadas">–</b></div>
+        <div class="dato"><small>Consultas este mes</small><b id="k-consultas">–</b></div>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+let ALERTAS = [], FILTRO = 'todas';
+
+function pintarAlertas() {
+  const filas = ALERTAS.filter(a => FILTRO === 'todas' || a.alerta === FILTRO);
+  const tb = document.getElementById('tabla-alertas');
+  if (!filas.length) {
+    tb.innerHTML = `<tr><td colspan="5"><div class="vacio-estado">${ico('check')}<div>No hay refuerzos pendientes en este filtro.</div></div></td></tr>`;
+    return;
+  }
+  tb.innerHTML = filas.map(a => {
+    const d = a.dias_restantes;
+    const cuando = d < 0 ? `hace ${-d} día${d === -1 ? '' : 's'}` : d === 0 ? 'hoy' : `en ${d} día${d === 1 ? '' : 's'}`;
+    return `<tr>
+      <td><div class="celda-mascota">${avatar(a.especie)}<div><a href="/mascotas/${a.mascota}/"><b>${esc(a.mascota_nombre)}</b></a><small>${esc(a.propietario)}</small></div></div></td>
+      <td>${esc(a.vacuna_nombre)}</td>
+      <td>${fFecha(a.fecha_programada)}<br><small>${cuando}</small></td>
+      <td>${badge(a.alerta)}</td>
+      <td style="text-align:right;white-space:nowrap">
+        <a class="btn wa peq" target="_blank" rel="noopener" href="${enlaceWhatsApp(a.celular, a.propietario, a.mascota_nombre, a.vacuna_nombre, a.fecha_programada)}" title="Enviar recordatorio por WhatsApp">${ico('message', 'sm')}WhatsApp</a>
+        <a class="btn sec peq" href="/mascotas/${a.mascota}/?aplicar=${a.id}" title="Registrar la dosis">${ico('check', 'sm')}Aplicar</a>
+      </td></tr>`;
+  }).join('');
+}
+
+document.querySelectorAll('#filtro-alertas button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#filtro-alertas button').forEach(x => x.classList.toggle('activo', x === b));
+  FILTRO = b.dataset.f; pintarAlertas();
+});
+
+async function cargar() {
+  try {
+    const [r, al, citas] = await Promise.all([api('/api/resumen/'), api('/api/alertas/?dias=30'), api('/api/citas/?fecha=' + hoyISO())]);
+    const pon = (id, v) => document.getElementById(id).textContent = v;
+    pon('k-vencidas', r.vacunas_vencidas); pon('k-proximas', r.vacunas_proximas); pon('k-citas', r.citas_hoy); pon('k-mascotas', r.mascotas);
+    pon('k-aplicadas', r.aplicadas_mes); pon('k-consultas', r.consultas_mes);
+    const pct = r.mascotas ? Math.round(100 * r.mascotas_al_dia / r.mascotas) : 0;
+    pon('cob-pct', pct + '%'); pon('cob-txt', `${r.mascotas_al_dia} de ${r.mascotas} pacientes sin dosis vencidas`);
+    const arco = document.getElementById('anillo-arco');
+    arco.setAttribute('stroke', pct >= 80 ? '#15803d' : pct >= 50 ? '#b45309' : '#b91c1c');
+    requestAnimationFrame(() => arco.setAttribute('stroke-dasharray', `${pct} 100`));
+
+    ALERTAS = al.alertas.filter(a => a.alerta !== 'programada');
+    pon('n-todas', ALERTAS.length); pon('n-vencida', al.resumen.vencidas); pon('n-proxima', al.resumen.proximas);
+    pintarAlertas();
+
+    const caja = document.getElementById('citas-hoy');
+    citas.sort((a, b) => a.inicio.localeCompare(b.inicio));
+    caja.innerHTML = citas.length ? citas.map(c => `<div>
+        <span class="hora">${c.inicio.slice(11, 16)}</span>
+        <div class="info"><b>${esc(c.mascota_nombre)}</b><span class="sutil">${esc(c.motivo)} · ${esc(c.veterinario_nombre)}</span></div>
+        ${badge(c.estado)}</div>`).join('')
+      : `<div class="vacio-estado" style="padding:16px 0">${ico('calendar')}<div>No hay citas programadas para hoy.</div></div>`;
+    if (al.resumen.vencidas) toast(`Hay <b>${al.resumen.vencidas}</b> refuerzo(s) vencido(s). Puede avisar a los propietarios por WhatsApp desde la tabla.`, 'warn', 'Vacunas vencidas', 7000);
+  } catch (e) { toast(esc(errorTexto(e)), 'error'); }
+}
+cargar();
+</script>
+{% endblock %}
